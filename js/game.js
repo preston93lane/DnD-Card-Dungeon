@@ -690,8 +690,23 @@
   $('againBtn').addEventListener('click', newGame);
   $('rulesBtn').addEventListener('click', () => $('rules').classList.toggle('open'));
 
-  // Show the How-to-Play on the very first visit
-  window.addEventListener('resize', () => requestAnimationFrame(layoutKills));
+  // Size cards from the space actually available, so nothing overlaps
+  // (iOS home-screen apps report dvh/vh unreliably).
+  function fit() {
+    const root = document.documentElement.style;
+    const H = els.app.clientHeight;
+    const wcw = Math.max(58, Math.min(100, H * 0.105));
+    root.setProperty('--wcw', wcw + 'px');
+    const r = els.room.getBoundingClientRect();
+    const gapY = 12, gapX = 14;
+    const byH = (r.height - gapY - 4) / 2 / 1.4;
+    const byW = Math.min(els.app.clientWidth - 20, 540) / 2 - gapX / 2;
+    root.setProperty('--cw', Math.max(60, Math.floor(Math.min(byH, byW, 210))) + 'px');
+    layoutKills();
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(fit));
+  window.addEventListener('orientationchange', () => setTimeout(fit, 300));
+  fit();
 
   // ---------------- Boot ----------------
   const saved = load();
