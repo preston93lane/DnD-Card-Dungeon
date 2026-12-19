@@ -704,9 +704,22 @@
     root.setProperty('--cw', Math.max(60, Math.floor(Math.min(byH, byW, 210))) + 'px');
     layoutKills();
   }
-  window.addEventListener('resize', () => requestAnimationFrame(fit));
+  // Re-fit whenever anything changes size: the screen settling on launch,
+  // web fonts loading (which changes the header height), rotation, etc.
+  let fitQueued = false;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fit(); }); };
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(queueFit);
+    [els.app, els.room, document.querySelector('.hud'), document.querySelector('.room-title'),
+     document.querySelector('.controls'), document.querySelector('.weapon-zone')].forEach(e => e && ro.observe(e));
+  }
+  window.addEventListener('resize', queueFit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 300));
+  window.addEventListener('pageshow', queueFit);
+  if (window.visualViewport) visualViewport.addEventListener('resize', queueFit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
   fit();
+  [100, 400, 1000].forEach(t => setTimeout(fit, t));
 
   // ---------------- Boot ----------------
   const saved = load();
