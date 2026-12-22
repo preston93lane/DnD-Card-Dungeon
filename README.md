@@ -8,6 +8,9 @@ A mobile-first web version of **Scoundrel**, the single-player roguelike card ga
 - **Walk the dungeon** (default): monsters, weapons and potions stand in the corridor ahead of you. Tap one to fight it, pick it up or drink it, then walk on to the next room.
 - **Card table**: the classic layout. Switch in the menu (☰). Both views share the same rules and saved game.
 
+## The original version
+The first release, with its emoji card art, is still playable at https://preston93lane.github.io/DnD-Card-Dungeon/classic/ (also linked from the menu). It keeps its own saved game. Its files live in `classic/`.
+
 ## The cards
 - **♠ Spades: Undead.** Bone Rat (2) up to the Shadow Dragon (A = 14)
 - **♣ Clubs: Beasts & Brutes.** Ooze (2) up to the Ancient Behemoth (A = 14)

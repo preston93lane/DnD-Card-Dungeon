@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Scoundrel">
+  <meta name="description" content="Scoundrel: a single-player roguelike dungeon crawl played with a deck of cards.">
+  <title>Scoundrel: Original Cards</title>
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Cinzel+Decorative:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=3">
+</head>
+<body>
+  <div class="statusbar-shim"></div>
+  <div id="app">
+    <header class="hud">
+      <div class="hp" id="hp">
+        <svg id="heartIcon" class="heart" viewBox="0 0 32 30"><path d="M16 28 C-8 12 4 -4 16 7 C28 -4 40 12 16 28Z"/></svg>
+        <div class="hp-main">
+          <div class="hp-label"><span id="hpNum">20</span><small>/20</small></div>
+          <div class="hp-bar"><div class="hp-ghost" id="hpGhost"></div><div class="hp-fill" id="hpFill"></div></div>
+        </div>
+      </div>
+      <div class="piles">
+        <div class="pile" id="discardPile" title="Discard">
+          <div class="pile-cards"></div>
+          <div class="pile-label">🗑 <span id="discardCount">0</span></div>
+        </div>
+        <div class="pile deck" id="deckPile" title="Dungeon">
+          <div class="pile-cards"></div>
+          <div class="pile-label">🂠 <span id="deckCount">44</span></div>
+        </div>
+      </div>
+      <button class="icon-btn" id="menuBtn" aria-label="Menu">☰</button>
+    </header>
+
+    <div class="room-title">
+      <span class="room-no">Room <b id="roomNo">1</b></span>
+      <span class="status" id="status"></span>
+    </div>
+
+    <main id="room">
+      <div class="slot"></div><div class="slot"></div>
+      <div class="slot"></div><div class="slot"></div>
+    </main>
+
+    <div class="controls">
+      <button id="avoidBtn" class="flee-btn"><span>🏃 Flee Room</span><small>Cards go to the bottom of the deck</small></button>
+    </div>
+
+    <section class="weapon-zone">
+      <div class="weapon-holder" id="weaponHolder"></div>
+      <div class="weapon-info" id="weaponInfo"></div>
+    </section>
+  </div>
+
+  <div id="flightLayer"></div>
+  <canvas id="fx"></canvas>
+  <div id="fxLayer"></div>
+
+  <!-- card action sheet -->
+  <div id="sheet" class="sheet">
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+    <div class="sheet-panel">
+      <div class="sheet-top">
+        <div class="sheet-card" id="sheetCard"></div>
+        <div class="sheet-text">
+          <h2 id="sheetTitle"></h2>
+          <div class="sheet-type" id="sheetType"></div>
+          <p id="sheetFlavor"></p>
+        </div>
+      </div>
+      <div class="sheet-actions" id="sheetActions"></div>
+    </div>
+  </div>
+
+  <!-- menu -->
+  <div id="menu" class="modal">
+    <div class="modal-panel">
+      <button class="icon-btn close" id="menuClose" aria-label="Close">✕</button>
+      <h1>Scoundrel</h1>
+      <p class="subtitle">A roguelike dungeon in a deck of cards</p>
+      <button class="big-btn" id="newGameBtn">⚔️ New Delve</button>
+      <button class="big-btn alt" id="rulesBtn">📜 How to Play</button>
+      <a class="big-btn alt" href="../">⚔️ Walk the Dungeon (new version)</a>
+      <div id="rules" class="rules">
+        <p>You begin with <b>20 HP</b>. The dungeon is a deck of 44 cards. Clear the whole deck to escape.</p>
+        <ul>
+          <li><b>♠ ♣ Monsters</b> (2–10, J=11, Q=12, K=13, A=14). Fighting one deals its value in damage to you.</li>
+          <li><b>♦ Weapons</b> (2–10). Equipping one discards your old weapon. A weapon subtracts its value from monster damage.</li>
+          <li><b>♥ Potions</b> (2–10). They heal their value, up to 20 HP. You can drink only <b>one per room</b>; a second potion in the same room is wasted.</li>
+        </ul>
+        <p><b>Rooms:</b> 4 cards are dealt. Face 3 of them, one at a time. The 4th card stays, and 3 new cards join it to form the next room.</p>
+        <p><b>Fleeing:</b> Before you touch a room, you may flee. All 4 cards go to the bottom of the deck. You can't flee two rooms in a row.</p>
+        <p><b>Weapon wear:</b> Each monster you slay stacks on your weapon. After that, the weapon can only slay monsters <b>weaker</b> than the last one it killed. You can always fight barehanded to keep your weapon fresh.</p>
+        <p><b>Score:</b> If you escape, your score is your HP left. If you end on 20 HP and your last card was a potion, its value is added. If you die, your score is minus the total of the monsters still in the dungeon.</p>
+      </div>
+      <div class="options">
+        <label class="opt"><input type="checkbox" id="optSound"><span>Sound effects</span></label>
+        <label class="opt"><input type="checkbox" id="optQuick"><span>Quick play<small>Tap to play without confirming when there's only one choice</small></span></label>
+        <label class="opt"><input type="checkbox" id="optEqual"><span>Forgiving weapons<small>A weapon can also slay monsters equal to its last kill (house rule)</small></span></label>
+      </div>
+      <div class="best">Best score: <b id="menuBest">—</b></div>
+      <p class="credit">Scoundrel was designed by Zach Gage &amp; Kurt Bieg.</p>
+    </div>
+  </div>
+
+  <!-- end screen -->
+  <div id="endScreen" class="modal end">
+    <div class="modal-panel">
+      <div class="end-icon">💀</div>
+      <h1 class="end-title"></h1>
+      <p class="end-sub"></p>
+      <div class="end-score"></div>
+      <div class="end-best"></div>
+      <div class="end-stats"></div>
+      <button class="big-btn" id="againBtn">⚔️ Delve Again</button>
+    </div>
+  </div>
+
+  <script src="js/data.js?v=3"></script>
+  <script src="js/fx.js?v=3"></script>
+  <script src="js/game.js?v=3"></script>
+</body>
+</html>
