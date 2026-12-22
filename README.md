@@ -37,6 +37,12 @@ python scene.py               # re-render the walking corridor
 - `items.py` has the weapons, potions and fist
 - `scene.py` is the corridor, and `kit.py` holds the shared shapes, materials and lighting
 
+To look at a model in the Blender app and orbit around it:
+
+```bash
+blender --python tools/art/view.py -- C8
+```
+
 After changing images, bump `ART_VERSION` in `js/data.js` (and the `?v=` in `js/scene.js` for the corridor) so phones fetch the new ones.
 
 ## Tech

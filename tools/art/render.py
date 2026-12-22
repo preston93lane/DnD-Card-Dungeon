@@ -2,7 +2,6 @@
 
     python render.py                 # everything (needs `pip install bpy pillow`)
     python render.py S14 C3 W10      # just these
-    blender -b -P render.py -- S14   # or through an installed Blender
 
 PNG masters go to tools/art/out/, game-ready WebP files to assets/art/.
 """
