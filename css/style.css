@@ -346,7 +346,7 @@ body.dead #scene { filter: grayscale(.85) brightness(.5) sepia(.4); transition: 
 
 /* the weapon in your hand, and your trophies */
 .walk .weapon-zone { background: linear-gradient(180deg, #1b120ce0, #0b0705ee); }
-.walk .weapon-holder .card.card.held .front { border: 0; background: radial-gradient(closest-side, rgba(255,200,90,.22), transparent); box-shadow: none; overflow: visible; }
+.card.card.held .front { border: 0; background: radial-gradient(closest-side, rgba(255,200,90,.22), transparent); box-shadow: none; overflow: visible; }
 .card.held .corner, .card.held .name, .card.held .sheen, .card.held .back { display: none; }
 .card.card.held .art { margin: 0; width: 135cqw; height: 135cqw; background: none; position: absolute; left: -17cqw; top: -8cqw; overflow: visible; }
 .card.held .tag { position: absolute; bottom: -2cqw; margin: 0; font-size: 17cqw; }
