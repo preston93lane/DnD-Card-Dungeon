@@ -19,7 +19,9 @@
   const settings = {
     equalAllowed: localStorage.getItem('scoundrel.equal') === 'on',
     quick: localStorage.getItem('scoundrel.quick') === 'on',
+    cardTable: localStorage.getItem('scoundrel.view') === 'cards',
   };
+  const walking = () => !settings.cardTable;
 
   let S = null;        // game state
   let busy = false;    // input lock during animations
@@ -44,40 +46,41 @@
   }
 
   // ---------------- Card DOM ----------------
+  // One element per card. `form` decides how it is drawn:
+  //   (none)   a framed playing card (card table, and the action sheet)
+  //   standee  something standing in the corridor ahead of you
+  //   held     the weapon in your hand
+  //   token    a slain monster tallied on your weapon
   function cardHTML(c) {
     const rank = RANK_LABEL(c.value), sym = SUIT_SYMBOL[c.suit];
-    let art, tag;
-    if (c.type === 'monster') {
-      art = `<div class="art monster-art"><span class="emoji">${c.art}</span></div>`;
-      tag = `<div class="tag tag-monster"><span>⚔</span>${c.value}</div>`;
-    } else if (c.type === 'weapon') {
-      art = `<div class="art weapon-art"><span class="emoji">${c.art}</span><div class="sheen"></div></div>`;
-      tag = `<div class="tag tag-weapon"><span>🛡</span>${c.value}</div>`;
-    } else {
-      art = `<div class="art potion-art">${potionSVG(c.value)}</div>`;
-      tag = `<div class="tag tag-potion"><span>♥</span>+${c.value}</div>`;
-    }
+    const icon = c.type === 'monster' ? '⚔' : c.type === 'weapon' ? '🛡' : '♥';
+    const sheen = c.type === 'weapon' ? '<div class="sheen"></div>' : '';
     return `
       <div class="inner">
         <div class="face front">
           <div class="corner tl"><b>${rank}</b><i>${sym}</i></div>
           <div class="corner br"><b>${rank}</b><i>${sym}</i></div>
-          ${art}
+          <div class="art ${c.type}-art"><img class="sprite" src="${artSrc(c.suit, c.value)}" alt="" draggable="false">${sheen}</div>
           <div class="name">${c.name}</div>
-          ${tag}
+          <div class="tag tag-${c.type}"><span>${icon}</span>${c.type === 'potion' ? '+' : ''}${c.value}</div>
+          <div class="preview"></div>
         </div>
         <div class="face back"><div class="back-art"></div></div>
       </div>`;
   }
 
-  function createCardEl(c) {
+  function createCardEl(c, form) {
     const el = document.createElement('div');
-    el.className = `card ${c.type} suit-${c.suit}` + (c.value >= 11 && c.type === 'monster' ? ' boss' : '');
+    el.className = `card ${c.type} suit-${c.suit} id-${c.suit}${c.value}` + (c.value >= 11 && c.type === 'monster' ? ' boss' : '') + (form ? ' ' + form : '');
+    // stronger monsters stand taller
+    el.style.setProperty('--size', c.type === 'monster' ? (0.74 + (c.value - 2) / 12 * 0.34).toFixed(2) : c.type === 'weapon' ? '0.74' : '0.72');
+    el.style.setProperty('--delay', (-Math.random() * 3).toFixed(2) + 's');
     el.dataset.id = c.id;
     el.innerHTML = cardHTML(c);
     c.el = el;
     return el;
   }
+  const roomForm = () => walking() ? 'standee' : '';
 
   // Move an element to a new parent with a smooth FLIP flight above everything else.
   async function flyTo(el, parent, o = {}) {
@@ -190,13 +193,15 @@
 
     const n = roomCards().length;
     let msg;
+    const these = walking() ? 'these 4' : 'the 4 cards';
+    const things = walking() ? '' : ' card' + (n - 1 === 1 ? '' : 's');
     if (S.over) msg = '';
-    else if (S.deck.length === 0) msg = n === 1 ? 'The final card awaits…' : `Last room! Clear all ${n} cards`;
+    else if (S.deck.length === 0) msg = n === 1 ? (walking() ? 'One last thing stands before you…' : 'The final card awaits…') : `Last room! Clear all ${n}${walking() ? '' : ' cards'}`;
     else {
       const left = n - 1;
       msg = S.resolvedThisRoom === 0
-        ? (canAvoid() ? 'Face 3 of the 4 cards — or flee' : (S.avoidedLast ? 'You just fled — no running this time!' : 'Face 3 of the 4 cards'))
-        : `Face ${left} more card${left === 1 ? '' : 's'}`;
+        ? (canAvoid() ? `Face 3 of ${these} — or flee` : (S.avoidedLast ? 'You just fled — no running this time!' : `Face 3 of ${these}`))
+        : `Face ${left} more${things}`;
     }
     if (S.potionUsed && !S.over) msg += ' · 🧪 used';
     els.status.textContent = msg;
@@ -215,6 +220,17 @@
     for (const c of roomCards()) {
       c.el.classList.toggle('lethal', c.type === 'monster' && !weaponUsable(c) && c.value >= S.hp);
       c.el.classList.toggle('wasted', c.type === 'potion' && S.potionUsed);
+      const pv = c.el.querySelector('.preview');
+      if (c.type === 'monster') {
+        const armed = weaponUsable(c);
+        const dmg = armed ? Math.max(0, c.value - S.weapon.value) : c.value;
+        pv.textContent = dmg ? `${armed ? '🗡' : '✊'} −${dmg} HP` : '🗡 no damage';
+        pv.classList.toggle('safe', !dmg);
+      } else if (c.type === 'weapon') {
+        pv.textContent = 'pick up';
+      } else {
+        pv.textContent = S.potionUsed ? 'no effect' : 'drink';
+      }
     }
   }
 
@@ -222,6 +238,19 @@
     const holder = els.weaponHolder;
     const items = [...holder.querySelectorAll('.card.killed')];
     const wEl = holder.querySelector('.card.equipped');
+    if (walking()) {
+      // slain foes line up as little trophies beside the weapon
+      const hw = holder.getBoundingClientRect().width || 80;
+      const tw = hw * 0.5;
+      const room = holder.parentElement.getBoundingClientRect().width * 0.5 - hw;
+      const gap = items.length > 1 ? Math.min(tw * 0.9, Math.max(6, (room - tw) / (items.length - 1))) : 0;
+      items.forEach((el, i) => {
+        el.style.left = (hw + 2 + gap * i) + 'px';
+        el.style.top = (hw * 0.5) + 'px';
+        el.style.zIndex = i + 2;
+      });
+      return;
+    }
     const cardW = (wEl || holder).getBoundingClientRect().width || 80;
     const avail = holder.parentElement.getBoundingClientRect().width - cardW - 8;
     const step = items.length ? Math.min(cardW * 0.34, avail / (items.length + 0.6)) : 0;
@@ -232,15 +261,18 @@
     });
   }
 
+  const EMPTY_HAND = `<div class="weapon-empty"><img src="${FIST_SRC}" alt="Bare hands"></div>`;
+
   // ---------------- Rendering from state (used on resume) ----------------
   function renderAll() {
     els.slots.forEach(s => s.innerHTML = '');
-    els.weaponHolder.innerHTML = '<div class="weapon-empty">✊</div>';
-    S.room.forEach((c, i) => { if (c) els.slots[i].appendChild(createCardEl(c)); });
+    els.weaponHolder.innerHTML = EMPTY_HAND;
+    S.room.forEach((c, i) => { if (c) els.slots[i].appendChild(createCardEl(c, roomForm())); });
     if (S.weapon) {
-      const w = createCardEl(S.weapon); w.classList.add('equipped');
+      els.weaponHolder.innerHTML = '';
+      const w = createCardEl(S.weapon, walking() ? 'held' : ''); w.classList.add('equipped');
       els.weaponHolder.appendChild(w);
-      S.kills.forEach(k => { const e = createCardEl(k); e.classList.add('killed'); els.weaponHolder.appendChild(e); });
+      S.kills.forEach(k => { const e = createCardEl(k, walking() ? 'token' : ''); e.classList.add('killed'); els.weaponHolder.appendChild(e); });
     }
     requestAnimationFrame(layoutKills);
     setHp(S.hp, false);
@@ -255,27 +287,116 @@
     S.roomNo++;
     S.potionUsed = false;
     S.resolvedThisRoom = 0;
+    if (walking()) await advance(empty.slice(0, toDeal));
+    else await dealCards(empty.slice(0, toDeal));
+    updateHud();
+    save();
+  }
+
+  async function dealCards(spots) {
     const deckRect = els.deck.getBoundingClientRect();
-    const flights = [];
-    for (let k = 0; k < toDeal; k++) {
+    const flights = spots.map((i, k) => {
       const c = S.deck.shift();
-      const i = empty[k];
       S.room[i] = c;
       const el = createCardEl(c);
       el.classList.add('dealing');
-      flights.push(flyTo(el, els.slots[i], {
+      setTimeout(() => FX.Sound.play('deal'), k * 140);
+      return flyTo(el, els.slots[i], {
         fromRect: deckRect, flip: 'in', duration: 560, delay: k * 140, arc: 40, rotate: -8,
       }).then(() => {
         el.classList.remove('dealing');
         el.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
         if (c.type === 'monster' && c.value >= 11) bossIntro(c);
-      }));
-      setTimeout(() => { FX.Sound.play('deal'); els.deckCount.textContent = S.deck.length + (toDeal - k - 1); }, k * 140);
-    }
+      });
+    });
     updateHud();
     await Promise.all(flights);
+  }
+
+  // ---------------- Walking ----------------
+  // Offset from an element to the far end of the corridor.
+  function toVanishing(el) {
+    const r = el.getBoundingClientRect(), room = els.room.getBoundingClientRect();
+    return { x: room.left + room.width / 2 - (r.left + r.width / 2), y: room.top + room.height * 0.2 - (r.top + r.height / 2) };
+  }
+
+  // Walk on to the next room: whatever you left behind is still ahead of you,
+  // and new shapes loom out of the dark.
+  async function advance(spots) {
+    const stayed = roomCards();
+    const fresh = spots.map(i => {
+      const c = S.deck.shift();
+      S.room[i] = c;
+      const el = createCardEl(c, 'standee');
+      el.style.visibility = 'hidden';
+      els.slots[i].appendChild(el);
+      return c;
+    });
     updateHud();
-    save();
+    for (let i = 0; i < 4; i++) setTimeout(() => FX.Sound.play('step'), 80 + i * 250);
+    const walk = Scene.walk(1, 1100);
+    stayed.forEach(c => c.el.animate([
+      { transform: 'none' }, { transform: 'translateY(-10px) scale(.86)', offset: 0.3 }, { transform: 'none' },
+    ], { duration: 1100, easing: 'ease-in-out' }));
+    await wait(420);
+    await Promise.all(fresh.map((c, k) => {
+      const el = c.el;
+      const v = toVanishing(el);
+      el.style.visibility = '';
+      return el.animate([
+        { transform: `translate(${v.x}px, ${v.y}px) scale(.18)`, opacity: 0, filter: 'brightness(0)' },
+        { opacity: 1, filter: 'brightness(.25)', offset: 0.35 },
+        { transform: 'none', opacity: 1, filter: 'brightness(1)' },
+      ], { duration: 620, delay: k * 120, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' }).finished
+        .then(() => { if (c.type === 'monster' && c.value >= 11) bossIntro(c); });
+    }));
+    await walk;
+  }
+
+  // A foe (or a flask) closes the distance: bring it to the middle of the view.
+  function approach(el, scale, lift = 0.56) {
+    const slot = el.parentElement;
+    const k = slot.getBoundingClientRect().width / slot.offsetWidth || 1;
+    const r = el.getBoundingClientRect(), room = els.room.getBoundingClientRect();
+    const x = (room.left + room.width / 2 - (r.left + r.width / 2)) / k;
+    const y = (room.top + room.height * lift - (r.top + r.height / 2)) / k;
+    slot.style.zIndex = 20;
+    els.room.classList.add('focused');
+    el.classList.add('active');
+    const to = `translate(${x}px, ${y}px) scale(${scale / k})`;
+    return { to, done: el.animate([{ transform: 'none' }, { transform: to }],
+      { duration: 340, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' }).finished };
+  }
+  function standDown(slot) {
+    slot.style.zIndex = '';
+    els.room.classList.remove('focused');
+  }
+
+  // Your weapon (or fist) sweeps up from below in first person.
+  function swing(src, target, punch) {
+    const img = document.createElement('img');
+    img.src = src;
+    img.className = 'swing';
+    const size = Math.min(window.innerWidth, 560) * 0.78;
+    img.style.width = img.style.height = size + 'px';
+    img.style.left = (target.x - size / 2) + 'px';
+    img.style.top = (target.y - size / 2) + 'px';
+    document.getElementById('fxLayer').appendChild(img);
+    const low = window.innerHeight - target.y;
+    const frames = punch ? [
+      { transform: `translate(30%, ${low}px) scale(1.5)`, opacity: 1 },
+      { transform: 'translate(0, 4%) scale(.8)', opacity: 1, offset: 0.45 },
+      { transform: `translate(20%, ${low * 0.5}px) scale(1.1)`, opacity: 1, offset: 0.75 },
+      { transform: `translate(30%, ${low}px) scale(1.3)`, opacity: 0 },
+    ] : [
+      { transform: `translate(48%, ${low * 0.7}px) rotate(20deg) scale(1.1)`, opacity: 1 },
+      { transform: 'translate(30%, -14%) rotate(10deg) scale(1.12)', opacity: 1, offset: 0.34 },
+      { transform: 'translate(-6%, -2%) rotate(-55deg) scale(1.05)', opacity: 1, offset: 0.48 },
+      { transform: 'translate(-32%, 16%) rotate(-108deg)', opacity: 1, offset: 0.7 },
+      { transform: `translate(-48%, ${low * 0.45}px) rotate(-130deg)`, opacity: 0 },
+    ];
+    return img.animate(frames, { duration: 700, easing: 'cubic-bezier(.35,.2,.45,1)', fill: 'forwards' })
+      .finished.then(() => img.remove());
   }
 
   function bossIntro(c) {
@@ -289,6 +410,8 @@
   async function fightMonster(c, useWeapon) {
     const slotIdx = S.room.indexOf(c);
     const dmg = useWeapon ? Math.max(0, c.value - S.weapon.value) : c.value;
+    const ashes = c.suit === 'S' ? ['#b388ff', '#6a1b9a', '#e1bee7', '#212121'] : ['#ff9a3c', '#ffcf5c', '#ff5a36', '#2b1a12'];
+    if (walking()) return fightInCorridor(c, useWeapon, dmg, slotIdx, ashes);
     const el = c.el;
     el.classList.add('active');
     const mRect = el.getBoundingClientRect();
@@ -348,7 +471,59 @@
       // 3b) the beast is beaten, but it cost you — it burns away to the discard
       el.getAnimations().forEach(a => a.cancel());
       S.room[slotIdx] = null;
-      await disintegrate(el, c.suit === 'S' ? ['#b388ff', '#6a1b9a', '#e1bee7', '#212121'] : ['#ff9a3c', '#ffcf5c', '#ff5a36', '#2b1a12']);
+      await disintegrate(el, ashes);
+      S.discardCount++;
+    }
+    afterResolve(c);
+  }
+
+  async function fightInCorridor(c, useWeapon, dmg, slotIdx, ashes) {
+    const el = c.el, slot = el.parentElement;
+    FX.Sound.play('roar');
+    const near = approach(el, 1.45);
+    await near.done;
+    const mc = FX.center(el);
+    const struck = () => el.animate([
+      { transform: near.to, filter: 'brightness(3.2)' },
+      { transform: near.to + ' translateX(-14px) rotate(-5deg)', filter: 'brightness(1.6)', offset: 0.3 },
+      { transform: near.to + ' translateX(8px) rotate(2deg)', filter: 'none', offset: 0.65 },
+      { transform: near.to, filter: 'none' },
+    ], { duration: 360, fill: 'forwards' });
+
+    if (useWeapon) {
+      const swung = swing(artSrc(S.weapon.suit, S.weapon.value), mc);
+      await wait(250);
+      FX.Sound.play('slash');
+      FX.slash(mc.r, { lines: 1, width: 12 });
+      FX.burst(mc.x, mc.y, { count: 55, colors: ['#fff6c2', '#ffd166', '#ff9f1c'], speed: 11, gravity: 0.2, shape: 'spark', life: 38 });
+      FX.buzz(30);
+      struck();
+      await swung;
+    } else {
+      // it lunges; you swing your fist as it hits
+      await el.animate([{ transform: near.to }, { transform: near.to + ' scale(1.35)', offset: 0.7 }, { transform: near.to }],
+        { duration: 380, easing: 'cubic-bezier(.6,0,.4,1)', fill: 'forwards' }).finished;
+      const punched = swing(FIST_SRC, mc, true);
+      await wait(270);
+      FX.burst(mc.x, mc.y, { count: 30, colors: ['#ffffff', '#ffd6a0'], speed: 9, shape: 'spark', life: 28 });
+      struck();
+      await punched;
+    }
+    if (dmg > 0) await takeHit(c, dmg, useWeapon);
+    else FX.floatText('Flawless!', mc.x, mc.y, 'ft-gold');
+
+    FX.Sound.play('fizzle');
+    S.room[slotIdx] = null;
+    await disintegrate(el, ashes);
+    standDown(slot);
+    if (useWeapon) {
+      S.kills.push(c);
+      const token = createCardEl(c, 'token');
+      token.classList.add('killed');
+      els.weaponHolder.appendChild(token);
+      layoutKills();
+      token.animate([{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    } else {
       S.discardCount++;
     }
     afterResolve(c);
@@ -396,6 +571,12 @@
     updateHud();
   }
 
+  function dropToken(el) {
+    S.discardCount++;
+    el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40px) rotate(40deg)' }], { duration: 400, fill: 'forwards' })
+      .finished.then(() => { el.remove(); updateHud(); });
+  }
+
   async function equipWeapon(c) {
     const slotIdx = S.room.indexOf(c);
     const el = c.el;
@@ -411,7 +592,7 @@
         { transform: 'scale(1.1) rotate(4deg)', opacity: 1, filter: 'brightness(2.5)', offset: 0.25 },
         { transform: 'scale(.6) rotate(-20deg) translateY(30px)', opacity: 0, filter: 'blur(4px)' },
       ], { duration: 500, easing: 'ease-in', fill: 'forwards' }).finished.then(() => old.remove());
-      oldKills.forEach((k, i) => setTimeout(() => sendToDiscard(k), 120 + i * 60));
+      oldKills.forEach((k, i) => setTimeout(() => walking() ? dropToken(k) : sendToDiscard(k), 120 + i * 60));
       S.discardCount++;
       S.kills = [];
       await wait(350);
@@ -419,9 +600,11 @@
     els.weaponHolder.querySelector('.weapon-empty')?.remove();
     S.room[slotIdx] = null;
     S.weapon = c;
+    const fromRect = el.getBoundingClientRect();
     el.classList.add('equipped');
+    if (walking()) { el.classList.remove('standee'); el.classList.add('held'); }
     FX.Sound.play('equip');
-    await flyTo(el, els.weaponHolder, { duration: 650, arc: 90, rotate: 360, midScale: 1.3, before: els.weaponHolder.firstChild });
+    await flyTo(el, els.weaponHolder, { fromRect, duration: 650, arc: 90, rotate: 360, midScale: 1.3, before: els.weaponHolder.firstChild });
     const { x, y } = FX.center(el);
     FX.burst(x, y, { count: 50, colors: ['#ffd700', '#fff59d', '#ffffff', '#ffab00'], speed: 7, gravity: 0, shape: 'spark', life: 45 });
     FX.burst(x, y, { count: 1, colors: ['#ffe082'], speed: 0, size: 18, minSize: 18, life: 30, shape: 'ring', grow: true, shrink: false, fade: true });
@@ -460,19 +643,27 @@
       FX.Sound.play('bubble');
       el.classList.add('drinking');
       const big = c.value >= 8;
+      const slot = el.parentElement;
+      // in the corridor you raise the flask to your lips first
+      let base = '';
+      if (walking()) {
+        const near = approach(el, 1.35, 0.7);
+        base = near.to + ' ';
+        await near.done;
+      }
       FX.burst(x, y, { count: 20 + c.value * 3, colors: ['#ffffff', '#ffd6e0', '#ff8fab'], speed: 3, gravity: -0.08, minLife: 40, life: 70, size: 4 + c.value / 3 });
       await el.animate([
-        { transform: 'scale(1) rotate(0)' },
-        { transform: 'scale(1.12) rotate(-12deg)', offset: 0.3 },
-        { transform: 'scale(1.12) rotate(12deg)', offset: 0.55 },
-        { transform: 'scale(1.18) rotate(-4deg) translateY(-10px)' },
+        { transform: base + 'scale(1) rotate(0)' },
+        { transform: base + 'scale(1.12) rotate(-12deg)', offset: 0.3 },
+        { transform: base + 'scale(1.12) rotate(12deg)', offset: 0.55 },
+        { transform: base + 'scale(1.18) rotate(-4deg) translateY(-10px)' },
       ], { duration: 520, easing: 'ease-in-out', fill: 'forwards' }).finished;
       FX.Sound.play('heal');
-      FX.stream(r, els.heart, { count: 18 + c.value * 5, colors: big ? ['#ffd166', '#fff3b0', '#ff8fab', '#ffffff'] : ['#ff6b8b', '#ffb3c6', '#ffffff'], shape: 'heart', size: 6 + c.value / 2 });
+      FX.stream(el.getBoundingClientRect(), els.heart, { count: 18 + c.value * 5, colors: big ? ['#ffd166', '#fff3b0', '#ff8fab', '#ffffff'] : ['#ff6b8b', '#ffb3c6', '#ffffff'], shape: 'heart', size: 6 + c.value / 2 });
       el.animate([
-        { opacity: 1, filter: 'brightness(1.5)', transform: 'scale(1.18) translateY(-10px)' },
-        { opacity: 0, filter: 'brightness(3) blur(10px)', transform: 'scale(1.4) translateY(-40px)' },
-      ], { duration: 600, easing: 'ease-out', fill: 'forwards' }).finished.then(() => el.remove());
+        { opacity: 1, filter: 'brightness(1.5)', transform: base + 'scale(1.18) translateY(-10px)' },
+        { opacity: 0, filter: 'brightness(3) blur(10px)', transform: base + 'scale(1.4) translateY(-40px)' },
+      ], { duration: 600, easing: 'ease-out', fill: 'forwards' }).finished.then(() => { el.remove(); standDown(slot); });
       await wait(700);
       const hc = FX.center(els.hp);
       FX.burst(hc.x, hc.y, { count: 30 + c.value * 2, colors: ['#ff8fab', '#ffffff', '#ffd166'], speed: 5, gravity: 0, shape: 'spark', life: 40 });
@@ -495,8 +686,19 @@
     FX.Sound.play('flee');
     S.avoidedLast = true;
     const cards = roomCards();
-    const deckPileCards = els.deck.querySelector('.pile-cards');
-    await Promise.all(cards.map((c, k) => flyTo(c.el, deckPileCards, { duration: 480, delay: k * 90, flip: 'out', arc: 30, rotate: 10 }).then(el => el.remove())));
+    if (walking()) {
+      // turn and run: they shrink into the dark behind you
+      const run = Scene.walk(-1, 700);
+      await Promise.all(cards.map((c, k) => {
+        const v = toVanishing(c.el);
+        return c.el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${v.x}px, ${v.y}px) scale(.15)`, opacity: 0 }],
+          { duration: 450, delay: k * 60, easing: 'ease-in', fill: 'forwards' }).finished.then(() => c.el.remove());
+      }));
+      await run;
+    } else {
+      const deckPileCards = els.deck.querySelector('.pile-cards');
+      await Promise.all(cards.map((c, k) => flyTo(c.el, deckPileCards, { duration: 480, delay: k * 90, flip: 'out', arc: 30, rotate: 10 }).then(el => el.remove())));
+    }
     S.deck.push(...cards);          // to the bottom of the dungeon, in order
     S.room = [null, null, null, null];
     updateHud();
@@ -674,6 +876,7 @@
     $('optSound').checked = FX.Sound.on;
     $('optEqual').checked = settings.equalAllowed;
     $('optQuick').checked = settings.quick;
+    $('optTable').checked = settings.cardTable;
     const best = localStorage.getItem('scoundrel.best');
     $('menuBest').textContent = best === null ? '—' : best;
   }
@@ -683,12 +886,27 @@
   $('optSound').addEventListener('change', e => { FX.Sound.on = e.target.checked; localStorage.setItem('scoundrel.sound', e.target.checked ? 'on' : 'off'); });
   $('optEqual').addEventListener('change', e => { settings.equalAllowed = e.target.checked; localStorage.setItem('scoundrel.equal', e.target.checked ? 'on' : 'off'); if (S) updateHud(); });
   $('optQuick').addEventListener('change', e => { settings.quick = e.target.checked; localStorage.setItem('scoundrel.quick', e.target.checked ? 'on' : 'off'); });
+  $('optTable').addEventListener('change', e => {
+    if (busy && S && !S.over) { e.target.checked = settings.cardTable; return; }  // mid-animation
+    settings.cardTable = e.target.checked;
+    localStorage.setItem('scoundrel.view', e.target.checked ? 'cards' : 'walk');
+    applyView();
+    if (S) renderAll();
+  });
+  function applyView() {
+    document.body.classList.toggle('walk', walking());
+    els.avoid.querySelector('small').textContent = walking() ? 'They\'ll be waiting deeper in' : 'Cards go to the bottom of the deck';
+    Scene.resize();
+    fit();
+  }
   $('newGameBtn').addEventListener('click', () => {
     if (S && !S.over && S.resolvedThisRoom + S.roomNo > 1 && !confirm('Abandon this delve and start a new one?')) return;
     newGame();
   });
   $('againBtn').addEventListener('click', newGame);
   $('rulesBtn').addEventListener('click', () => $('rules').classList.toggle('open'));
+
+  document.body.classList.toggle('walk', walking());
 
   // Size cards from the space actually available, so nothing overlaps
   // (iOS home-screen apps report dvh/vh unreliably).
@@ -699,9 +917,18 @@
     root.setProperty('--wcw', wcw + 'px');
     const r = els.room.getBoundingClientRect();
     const gapY = 12, gapX = 14;
-    const byH = (r.height - gapY - 4) / 2 / 1.4;
     const byW = Math.min(els.app.clientWidth - 20, 540) / 2 - gapX / 2;
-    root.setProperty('--cw', Math.max(60, Math.floor(Math.min(byH, byW, 210))) + 'px');
+    if (walking()) {
+      const sh = Math.floor((r.height - 6) / 2);
+      const sw = Math.max(70, Math.floor(Math.min(byW + 4, sh / 1.12, 250)));
+      root.setProperty('--cw', sw + 'px');
+      root.setProperty('--ch', Math.min(sh, Math.floor(sw * 1.3)) + 'px');
+      Scene.setHorizon(r.top + r.height * 0.2);
+    } else {
+      const byH = (r.height - gapY - 4) / 2 / 1.4;
+      root.setProperty('--cw', Math.max(60, Math.floor(Math.min(byH, byW, 210))) + 'px');
+      root.removeProperty('--ch');
+    }
     layoutKills();
   }
   // Re-fit whenever anything changes size: the screen settling on launch,
@@ -722,6 +949,10 @@
   [100, 400, 1000].forEach(t => setTimeout(fit, t));
 
   // ---------------- Boot ----------------
+  // fetch every sprite up front so nothing pops in mid-fight
+  for (const s of ['S', 'C']) for (let v = 2; v <= 14; v++) new Image().src = artSrc(s, v);
+  for (const s of ['D', 'H']) for (let v = 2; v <= 10; v++) new Image().src = artSrc(s, v);
+  applyView();
   const saved = load();
   if (saved) {
     S = saved;

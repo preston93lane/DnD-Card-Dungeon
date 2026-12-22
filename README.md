@@ -4,6 +4,10 @@ A mobile-first web version of **Scoundrel**, the single-player roguelike card ga
 
 **Play:** https://preston93lane.github.io/DnD-Card-Dungeon/ (on a phone, use *Add to Home Screen* for a full-screen app)
 
+## Two ways to view it
+- **Walk the dungeon** (default): monsters, weapons and potions stand in the corridor ahead of you. Tap one to fight it, pick it up or drink it, then walk on to the next room.
+- **Card table**: the classic layout. Switch in the menu (☰). Both views share the same rules and saved game.
+
 ## The cards
 - **♠ Spades: Undead.** Bone Rat (2) up to the Shadow Dragon (A = 14)
 - **♣ Clubs: Beasts & Brutes.** Ooze (2) up to the Ancient Behemoth (A = 14)
@@ -16,7 +20,24 @@ Start with 20 HP. Each room has 4 cards. Face 3 of them; the 4th carries into th
 Open the in-game menu (☰) for the full rules and options:
 - Sound effects
 - Quick play
+- Card table view
 - A "forgiving weapons" house rule that lets a weapon also hit monsters equal to its last kill
+
+## Art
+All the art is modelled and rendered by Python scripts that drive [Blender](https://www.blender.org). The rendered images are committed in `assets/art/`, so you only need this to change the art:
+
+```bash
+pip install bpy pillow        # Blender as a Python module
+cd tools/art
+python render.py C9 D10       # re-render some sprites (no arguments = all of them)
+python scene.py               # re-render the walking corridor
+```
+
+- `monsters.py` has one function per monster, keyed by card (`S14` is the Ace of Spades)
+- `items.py` has the weapons, potions and fist
+- `scene.py` is the corridor, and `kit.py` holds the shared shapes, materials and lighting
+
+After changing images, bump `ART_VERSION` in `js/data.js` (and the `?v=` in `js/scene.js` for the corridor) so phones fetch the new ones.
 
 ## Tech
 Plain HTML/CSS/JS with no build step. Animations use the Web Animations API plus a canvas particle system. Sounds are synthesized with WebAudio. Progress is saved to `localStorage`, so a closed tab picks up where you left off. The site deploys to GitHub Pages from `.github/workflows/pages.yml`.

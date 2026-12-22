@@ -16,9 +16,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Cinzel+Decorative:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=3">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
+  <canvas id="scene"></canvas>
   <div class="statusbar-shim"></div>
   <div id="app">
     <header class="hud">
@@ -104,6 +105,7 @@
       </div>
       <div class="options">
         <label class="opt"><input type="checkbox" id="optSound"><span>Sound effects</span></label>
+        <label class="opt"><input type="checkbox" id="optTable"><span>Card table view<small>The classic layout instead of walking the dungeon</small></span></label>
         <label class="opt"><input type="checkbox" id="optQuick"><span>Quick play<small>Tap to play without confirming when there's only one choice</small></span></label>
         <label class="opt"><input type="checkbox" id="optEqual"><span>Forgiving weapons<small>A weapon can also slay monsters equal to its last kill (house rule)</small></span></label>
       </div>
@@ -125,8 +127,9 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=3"></script>
-  <script src="js/fx.js?v=3"></script>
-  <script src="js/game.js?v=3"></script>
+  <script src="js/data.js?v=4"></script>
+  <script src="js/fx.js?v=4"></script>
+  <script src="js/scene.js?v=4"></script>
+  <script src="js/game.js?v=4"></script>
 </body>
 </html>

@@ -263,6 +263,10 @@ const FX = (() => {
       this.init();
       switch (name) {
         case 'deal': this.noise(0.08, { vol: 0.12, freq: 3000, to: 1200, q: 0.7 }); break;
+        case 'step':
+          this.tone(85, 0.12, { type: 'sine', vol: 0.16, to: 45 });
+          this.noise(0.09, { vol: 0.08, freq: 500, to: 150, type: 'lowpass' });
+          break;
         case 'flip': this.noise(0.05, { vol: 0.08, freq: 5000, to: 2500 }); break;
         case 'slash':
           this.noise(0.25, { vol: 0.35, freq: 6000, to: 600, q: 0.8 });
